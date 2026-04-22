@@ -20,7 +20,7 @@ class ToolRuntime:
     def get_tool_schemas(self) -> list[dict[str, Any]]:
         return [tool.to_schema() for tool in self.tools.values()]
 
-    def execute(self, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
+    async def execute(self, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
         """Execute a single tool call and return {name, response}."""
         tool = self.tools.get(name)
 
@@ -48,5 +48,5 @@ class ToolRuntime:
                 },
             }
 
-        response = tool.handler(args)
+        response = await tool.handler(args)
         return {"name": name, "response": response}

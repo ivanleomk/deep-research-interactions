@@ -32,7 +32,7 @@ class Agent:
         self.runtime = runtime
         self.max_turns = max_turns
 
-    def run(self, contents: list[Content]) -> Interaction:
+    async def run(self, contents: list[Content]) -> Interaction:
         """Single turn: call the model, execute tool calls, return completion.
 
         Returns the completion object. The caller can inspect
@@ -52,7 +52,7 @@ class Agent:
         ]
 
         for call in tool_calls:
-            result = self.runtime.execute(call.name, call.arguments)
+            result = await self.runtime.execute(call.name, call.arguments)
             print(f"  ↳ {result['name']}({call.arguments})")
 
             contents.append(
@@ -66,13 +66,13 @@ class Agent:
 
         return completion
 
-    def run_until_idle(self, prompt: str) -> Interaction:
+    async def run_until_idle(self, prompt: str) -> Interaction:
         """Loop run() until the model stops calling tools or max_turns is hit."""
         contents: list[Content] = [{"text": prompt, "type": "text"}]
 
         for turn in range(1, self.max_turns + 1):
             print(f"[Turn {turn}]")
-            completion = self.run(contents)
+            completion = await self.run(contents)
 
             has_tool_calls = any(
                 item.type == "function_call" for item in completion.outputs
@@ -87,12 +87,19 @@ class Agent:
 # Run
 # ---------------------------------------------------------------------------
 
-agent = Agent(
-    client=Client(),
-    model="gemini-3-flash-preview",
-    runtime=ToolRuntime([READ_FILE_TOOL]),
-    max_turns=5,
-)
+async def main():
+    agent = Agent(
+        client=Client(),
+        model="gemini-3-flash-preview",
+        runtime=ToolRuntime([READ_FILE_TOOL]),
+        max_turns=5,
+    )
 
-result = agent.run_until_idle("Read me a README file")
-print(result)
+    result = await agent.run_until_idle("Read me a README file")
+    print(result)
+
+
+if __name__ == "__main__":
+    import asyncio
+
+    asyncio.run(main())

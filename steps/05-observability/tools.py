@@ -9,13 +9,13 @@ conversation loop — they are pure, testable units of functionality.
 
 import re
 from pathlib import Path
-from typing import Any, Callable, TypeVar
+from typing import Any, Awaitable, Callable, TypeVar
 
 from pydantic import BaseModel, field_validator
 
 
 ArgsT = TypeVar("ArgsT", bound=BaseModel)
-ToolHandler = Callable[[ArgsT], dict[str, Any]]
+ToolHandler = Callable[[ArgsT], Awaitable[dict[str, Any]]]
 
 SNAKE_CASE_RE = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
 
@@ -57,7 +57,7 @@ class ReadFileArgs(BaseModel):
     path: str
 
 
-def read_file(args: ReadFileArgs) -> dict[str, Any]:
+async def read_file(args: ReadFileArgs) -> dict[str, Any]:
     path = Path(args.path)
     if not path.exists() or not path.is_file():
         return {"error": f"File does not exist: {args.path}"}

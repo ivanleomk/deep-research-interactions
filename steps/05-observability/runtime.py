@@ -6,13 +6,9 @@ arguments, it looks up the right Tool, validates arguments via Pydantic, runs
 the handler, and returns a structured result.  All error cases (unknown tool,
 missing args, validation failure) are caught and returned as error dicts so the
 model can self-correct rather than crashing the loop.
-
-This version adds logfire spans around tool execution for observability.
 """
 
 from typing import Any
-
-import logfire
 
 from tools import Tool
 
@@ -24,7 +20,7 @@ class ToolRuntime:
     def get_tool_schemas(self) -> list[dict[str, Any]]:
         return [tool.to_schema() for tool in self.tools.values()]
 
-    def execute(self, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
+    async def execute(self, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
         """Execute a single tool call and return {name, response}."""
         tool = self.tools.get(name)
 
@@ -52,7 +48,12 @@ class ToolRuntime:
                 },
             }
 
-        with logfire.span("tool.execute {name}", name=name, arguments=arguments):
-            response = tool.handler(args)
+        try:
+            response = await tool.handler(args)
+        except Exception as e:
+            return {
+                "name": name,
+                "response": {"error": f"Tool '{name}' failed: {e}"},
+            }
 
         return {"name": name, "response": response}

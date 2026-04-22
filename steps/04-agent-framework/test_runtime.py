@@ -1,3 +1,4 @@
+import pytest
 from pathlib import Path
 
 from runtime import ToolRuntime
@@ -8,16 +9,18 @@ MOCK_DIR = Path(__file__).parent / "__mock__"
 runtime = ToolRuntime([READ_FILE_TOOL])
 
 
-def test_execute_unknown_tool():
-    result = runtime.execute("no_such_tool", {})
+@pytest.mark.asyncio
+async def test_execute_unknown_tool():
+    result = await runtime.execute("no_such_tool", {})
     assert result == {
         "name": "no_such_tool",
         "response": {"error": "Unknown tool: no_such_tool"},
     }
 
 
-def test_execute_missing_arguments():
-    result = runtime.execute("read_file", None)
+@pytest.mark.asyncio
+async def test_execute_missing_arguments():
+    result = await runtime.execute("read_file", None)
     assert result == {
         "name": "read_file",
         "response": {
@@ -26,23 +29,26 @@ def test_execute_missing_arguments():
     }
 
 
-def test_execute_invalid_arguments():
-    result = runtime.execute("read_file", {"wrong_field": 123})
+@pytest.mark.asyncio
+async def test_execute_invalid_arguments():
+    result = await runtime.execute("read_file", {"wrong_field": 123})
     assert result["name"] == "read_file"
     assert "Invalid arguments" in result["response"]["error"]
 
 
-def test_execute_reads_file():
+@pytest.mark.asyncio
+async def test_execute_reads_file():
     path = str(MOCK_DIR / "test.txt")
-    result = runtime.execute("read_file", {"path": path})
+    result = await runtime.execute("read_file", {"path": path})
     assert result == {
         "name": "read_file",
         "response": {"result": "<content>\nhello world\n\n</content>"},
     }
 
 
-def test_execute_file_not_found():
-    result = runtime.execute("read_file", {"path": "not_exists.txt"})
+@pytest.mark.asyncio
+async def test_execute_file_not_found():
+    result = await runtime.execute("read_file", {"path": "not_exists.txt"})
     assert result == {
         "name": "read_file",
         "response": {"error": "File does not exist: not_exists.txt"},

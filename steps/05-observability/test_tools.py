@@ -9,11 +9,15 @@ class EchoArgs(BaseModel):
     count: int = 1
 
 
+async def echo_handler(args: EchoArgs):
+    return {"result": args.message * args.count}
+
+
 echo_tool = Tool(
     name="echo",
     description="Echo a message back.",
     args_model=EchoArgs,
-    handler=lambda args: {"result": args.message * args.count},
+    handler=echo_handler,
 )
 
 
@@ -39,7 +43,7 @@ def test_name_must_be_snake_case():
             name="ReadFile",
             description="bad",
             args_model=EchoArgs,
-            handler=lambda args: {},
+            handler=echo_handler,
         )
 
 
@@ -49,6 +53,6 @@ def test_valid_snake_case_names():
             name=name,
             description="ok",
             args_model=EchoArgs,
-            handler=lambda args: {},
+            handler=echo_handler,
         )
         assert tool.name == name

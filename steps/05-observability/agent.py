@@ -1,20 +1,31 @@
 """
-Agent — the LLM conversation loop, now with logfire observability.
+Agent — the LLM conversation loop, with OpenTelemetry observability via Logfire.
 
-Three spans give full visibility into the agent:
-    agent.run_until_idle  — the entire prompt-to-response lifecycle
-    agent.run             — a single model turn (LLM call + tool execution)
-    tool.execute          — individual tool execution (in runtime.py)
+The Agent orchestrates the back-and-forth between the model and tools.
+It delegates all tool execution to a ToolRuntime, keeping this layer
+focused purely on conversation management.
+
+    run()            — single turn: one model call, execute any tool calls
+    run_until_idle() — loop run() until the model has nothing left to do
 """
+
+import time
+import uuid
 
 import logfire
 from google.genai import Client
 from google.genai._interactions.types import Interaction
 from rich import print
 
-from api_types import Content
 from runtime import ToolRuntime
 from tools import READ_FILE_TOOL
+from api_types import Content
+
+logfire.configure(console=False, scrubbing=False)
+
+
+def generate_id() -> str:
+    return uuid.uuid4().hex[:8]
 
 
 class Agent:
@@ -25,22 +36,29 @@ class Agent:
         model: str,
         runtime: ToolRuntime,
         max_turns: int = 10,
-        enable_tracing: bool = True,
     ) -> None:
-        if enable_tracing:
-            logfire.configure(
-                send_to_logfire="if-token-present",
-                scrubbing=False,
-                console=False,
-            )
         self.client = client
         self.model = model
         self.runtime = runtime
         self.max_turns = max_turns
 
-    def run(self, contents: list[Content], turn: int) -> Interaction:
+    async def run(self, contents: list[Content], *, run_id: str, turn: int) -> Interaction:
         """Single turn: call the model, execute tool calls, return completion."""
-        with logfire.span("agent.run turn={turn}", turn=turn, model=self.model):
+        turn_id = generate_id()
+
+        with logfire.span("agent.turn", run_id=run_id, turn_id=turn_id, turn=turn):
+            turn_start = time.monotonic()
+
+            logfire.info(
+                "llm.request",
+                run_id=run_id,
+                turn_id=turn_id,
+                turn=turn,
+                model=self.model,
+                input=contents,
+                tools=self.runtime.get_tool_schemas(),
+            )
+
             completion = self.client.interactions.create(
                 model=self.model,
                 input=contents,
@@ -50,13 +68,35 @@ class Agent:
             if not completion.outputs:
                 raise RuntimeError("The model did not provide a response.")
 
+            logfire.info(
+                "llm.response",
+                run_id=run_id,
+                turn_id=turn_id,
+                turn=turn,
+                model=self.model,
+                completion=completion,
+                duration_ms=round((time.monotonic() - turn_start) * 1000),
+            )
+
             tool_calls = [
                 item for item in completion.outputs if item.type == "function_call"
             ]
 
             for call in tool_calls:
-                result = self.runtime.execute(call.name, call.arguments)
+                tool_start = time.monotonic()
+                result = await self.runtime.execute(call.name, call.arguments)
                 print(f"  ↳ {result['name']}({call.arguments})")
+
+                logfire.info(
+                    "tool.exec",
+                    run_id=run_id,
+                    turn_id=turn_id,
+                    call_id=call.id,
+                    tool=call.name,
+                    args=call.arguments,
+                    result=result["response"],
+                    duration_ms=round((time.monotonic() - tool_start) * 1000),
+                )
 
                 contents.append(
                     {
@@ -67,21 +107,17 @@ class Agent:
                     }
                 )
 
-            return completion
+        return completion
 
-    def run_until_idle(self, prompt: str) -> Interaction:
+    async def run_until_idle(self, prompt: str) -> Interaction:
         """Loop run() until the model stops calling tools or max_turns is hit."""
-        with logfire.span(
-            "agent.run_until_idle",
-            prompt=prompt,
-            model=self.model,
-            max_turns=self.max_turns,
-        ):
-            contents: list[Content] = [{"text": prompt, "type": "text"}]
+        contents: list[Content] = [{"text": prompt, "type": "text"}]
+        run_id = generate_id()
 
+        with logfire.span("agent.run", run_id=run_id, prompt=prompt):
             for turn in range(1, self.max_turns + 1):
                 print(f"[Turn {turn}]")
-                completion = self.run(contents, turn)
+                completion = await self.run(contents, run_id=run_id, turn=turn)
 
                 has_tool_calls = any(
                     item.type == "function_call" for item in completion.outputs
@@ -96,12 +132,19 @@ class Agent:
 # Run
 # ---------------------------------------------------------------------------
 
-agent = Agent(
-    client=Client(),
-    model="gemini-3-flash-preview",
-    runtime=ToolRuntime([READ_FILE_TOOL]),
-    max_turns=5,
-)
+async def main():
+    agent = Agent(
+        client=Client(),
+        model="gemini-3-flash-preview",
+        runtime=ToolRuntime([READ_FILE_TOOL]),
+        max_turns=5,
+    )
 
-result = agent.run_until_idle("Read me a README file")
-print(result)
+    result = await agent.run_until_idle("Read me a README file")
+    print(result)
+
+
+if __name__ == "__main__":
+    import asyncio
+
+    asyncio.run(main())
