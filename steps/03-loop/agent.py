@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from google.genai import Client
+from rich import print
 
 
 def read_file(path: str) -> str:
@@ -38,6 +39,8 @@ for turn in range(1, max_turns + 1):
     if not response:
         raise RuntimeError("The model did not provide a response")
 
+    print(completion)
+
     tool_calls = [item for item in response if item.type == "function_call"]
 
     if not tool_calls:
@@ -56,6 +59,7 @@ for turn in range(1, max_turns + 1):
             continue
 
         result = read_file(call.arguments["path"])
+        print(result)
 
         contents.append(
             {
