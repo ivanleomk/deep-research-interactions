@@ -23,49 +23,50 @@ read_file_tool = {
 
 
 client = Client()
-contents = [{"text": "Read me a README file", "type": "text"}]
+contents = [{"text": "Please read the README.md file.", "type": "text"}]
 model = "gemini-3-flash-preview"
 tools = [read_file_tool]
-max_turns = 2
 
-for turn in range(1, max_turns + 1):
-    completion = client.interactions.create(
-        model=model,
-        input=contents,
-        tools=tools,
-    )
+# --- First call: model requests a tool ---
 
-    response = completion.outputs
-    if not response:
-        raise RuntimeError("The model did not provide a response")
+completion = client.interactions.create(
+    model=model,
+    input=contents,
+    tools=tools,
+)
 
-    print(completion)
+response = completion.outputs
+if not response:
+    raise RuntimeError("The model did not provide a response")
 
-    tool_calls = [item for item in response if item.type == "function_call"]
+tool_calls = [item for item in response if item.type == "function_call"]
 
-    if not tool_calls:
-        break
+if not tool_calls:
+    raise RuntimeError("The model did not return a function call.")
 
-    for call in tool_calls:
-        if call.name != "read_file":
-            contents.append(
-                {
-                    "type": "function_result",
-                    "call_id": call.id,
-                    "name": call.name,
-                    "result": "This tool does not exist. Please look at your provided tools and return a list of valid tools",
-                }
-            )
-            continue
+call = tool_calls[0]
 
-        result = read_file(call.arguments["path"])
-        print(result)
+if call.name != "read_file":
+    raise RuntimeError(f"Unexpected tool call: {call.name}")
 
-        contents.append(
-            {
-                "type": "function_result",
-                "call_id": call.id,
-                "name": call.name,
-                "result": result,
-            }
-        )
+result = read_file(call.arguments["path"])
+print(f"read_file({call.arguments['path']})")
+
+contents.append(
+    {
+        "type": "function_result",
+        "call_id": call.id,
+        "name": call.name,
+        "result": result,
+    }
+)
+
+# --- Second call: model produces final response ---
+
+completion = client.interactions.create(
+    model=model,
+    input=contents,
+    tools=tools,
+)
+
+print(completion)
