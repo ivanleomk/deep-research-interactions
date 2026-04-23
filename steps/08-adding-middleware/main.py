@@ -85,7 +85,7 @@ async def main():
         runtime=ToolRuntime(
             tools=[READ_FILE_TOOL, BASH_TOOL, WRITE_FILE_TOOL, EDIT_FILE_TOOL]
         ),
-        max_turns=10,
+        max_turns=2,
         hooks=hooks,
         middleware=middleware,
         agent_ctx=agent_ctx,
