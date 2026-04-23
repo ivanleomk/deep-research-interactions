@@ -10,6 +10,7 @@ requests, gate tool calls, and control completion. Three interception points:
 """
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Awaitable, Callable, Literal
 
 from lib.api_types import Content
@@ -75,8 +76,6 @@ async def restrict_paths(ctx: TurnContext, name: str, args: dict[str, Any] | Non
     path_str = args.get("path")
     if path_str is None:
         return ToolCallDecision(action="allow")
-
-    from pathlib import Path
 
     target = (ctx.agent_ctx.cwd / path_str).resolve()
     for allowed_path in allowed:
