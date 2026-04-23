@@ -10,7 +10,7 @@ model can self-correct rather than crashing the loop.
 
 from typing import Any
 
-from tools import Tool
+from lib.tools import Tool
 
 
 class ToolRuntime:

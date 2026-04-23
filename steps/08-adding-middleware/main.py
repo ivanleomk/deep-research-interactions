@@ -11,10 +11,10 @@ from rich import print
 from rich.markdown import Markdown
 from rich.text import Text
 
-from agent import Agent
-from runtime import ToolRuntime
-from tools import READ_FILE_TOOL, BASH_TOOL, WRITE_FILE_TOOL, EDIT_FILE_TOOL
-from hooks import Hooks
+from lib.agent import Agent
+from lib.runtime import ToolRuntime
+from lib.tools import READ_FILE_TOOL, BASH_TOOL, WRITE_FILE_TOOL, EDIT_FILE_TOOL
+from lib.hooks import Hooks
 
 warnings.filterwarnings("ignore", message=".*interactions.*", category=UserWarning)
 

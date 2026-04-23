@@ -15,9 +15,9 @@ import uuid
 import logfire
 from google.genai import Client
 from google.genai._interactions.types import Interaction
-from runtime import ToolRuntime
-from api_types import Content
-from hooks import Hooks
+from lib.runtime import ToolRuntime
+from lib.api_types import Content
+from lib.hooks import Hooks
 
 logfire.configure(console=False, scrubbing=False)
 

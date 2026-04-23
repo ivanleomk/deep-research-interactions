@@ -1,8 +1,8 @@
 import pytest
 from pathlib import Path
 
-from runtime import ToolRuntime
-from tools import READ_FILE_TOOL
+from lib.runtime import ToolRuntime
+from lib.tools import READ_FILE_TOOL
 
 MOCK_DIR = Path(__file__).parent / "__mock__"
 

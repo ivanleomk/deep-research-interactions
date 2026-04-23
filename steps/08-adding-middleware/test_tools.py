@@ -1,7 +1,7 @@
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from tools import Tool
+from lib.tools import Tool
 
 
 class EchoArgs(BaseModel):
