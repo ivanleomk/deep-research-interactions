@@ -48,7 +48,26 @@ class Agent:
         if not completion.outputs:
             raise RuntimeError("The model did not provide a response.")
 
-        self.history.append({"role": "model", "content": completion.outputs})
+        model_content: list[Content] = []
+        for item in completion.outputs:
+            if item.type == "function_call":
+                entry: Content = {
+                    "type": "function_call",
+                    "id": item.id,
+                    "name": item.name,
+                    "arguments": item.arguments,
+                }
+                if item.signature is not None:
+                    entry["signature"] = item.signature
+                model_content.append(entry)
+            elif item.type == "thought":
+                entry = {"type": "thought", "signature": item.signature}
+                if item.summary is not None:
+                    entry["summary"] = item.summary
+                model_content.append(entry)
+            else:
+                model_content.append(item.to_dict())
+        self.history.append({"role": "model", "content": model_content})
 
         tool_calls = [
             item for item in completion.outputs if item.type == "function_call"
