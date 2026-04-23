@@ -64,16 +64,19 @@ async def summarize_on_last_turn(ctx: TurnContext, req: PreparedRequest) -> Prep
     return req
 
 
+FILE_TOOLS = {"read_file", "write_file", "edit_file"}
+
+
 async def restrict_paths(ctx: TurnContext, name: str, args: dict[str, Any] | None) -> ToolCallDecision:
     """Reject file tools that target paths outside allowed_paths."""
+    if name not in FILE_TOOLS:
+        return ToolCallDecision(action="allow")
+
     allowed = ctx.agent_ctx.allowed_paths
     if allowed is None:
         return ToolCallDecision(action="allow")
 
-    if args is None:
-        return ToolCallDecision(action="allow")
-
-    path_str = args.get("path")
+    path_str = (args or {}).get("path")
     if path_str is None:
         return ToolCallDecision(action="allow")
 

@@ -14,6 +14,7 @@ import uuid
 
 import logfire
 from google.genai import Client
+from google.genai._interactions import BadRequestError
 from google.genai._interactions.types import Interaction
 from lib.runtime import ToolRuntime
 from lib.api_types import Content
@@ -81,11 +82,20 @@ class Agent:
                 tools=prepared.tools,
             )
 
-            completion = self.client.interactions.create(
-                model=self.model,
-                input=prepared.input,
-                tools=prepared.tools,
-            )
+            max_retries = 3
+            for attempt in range(1, max_retries + 1):
+                try:
+                    completion = self.client.interactions.create(
+                        model=self.model,
+                        input=prepared.input,
+                        tools=prepared.tools,
+                    )
+                    break
+                except BadRequestError as e:
+                    if "malformed_tool_call" in str(e) and attempt < max_retries:
+                        logfire.warn("llm.malformed_tool_call", attempt=attempt)
+                        continue
+                    raise
 
             if not completion.outputs:
                 raise RuntimeError("The model did not provide a response.")
