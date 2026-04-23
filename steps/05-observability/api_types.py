@@ -24,3 +24,8 @@ class FunctionResultContent(TypedDict, total=False):
 
 
 Content = Union[TextContent, FunctionResultContent]
+
+
+class Turn(TypedDict, total=False):
+    role: Required[Literal["user", "model"]]
+    content: Required[Union[list[Content], str]]
