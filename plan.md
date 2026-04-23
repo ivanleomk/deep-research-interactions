@@ -11,19 +11,12 @@
 - **04-agent-framework**: Agent class, ToolRuntime, Pydantic validation, tests
 - **05-observability**: Logfire spans for agent.run, agent.turn, llm.request/response, tool.exec
 
-### 06: Tools, REPL & Event Hooks
+### 06: Tools & REPL (done)
 
-More tools, interactive prompt loop, and observe-only hooks to externalize
-all print/logfire side effects from the agent loop.
+More tools (bash, write_file, edit_file) and an interactive prompt loop.
 
 ```python
 # tools.py — new tools alongside read_file
-class ListDirectoryArgs(BaseModel):
-    path: str = "."
-
-async def list_directory(args: ListDirectoryArgs) -> dict[str, Any]:
-    ...
-
 class BashArgs(BaseModel):
     command: str
 
@@ -34,6 +27,19 @@ async def bash(args: BashArgs) -> dict[str, Any]:
     stdout, stderr = await result.communicate()
     return {"stdout": stdout.decode(), "stderr": stderr.decode(), "exit_code": result.returncode}
 
+# main.py — composition root with interactive REPL
+while True:
+    prompt = input("> ")
+    result = await agent.run_until_idle(prompt)
+```
+
+### 07: Event Hooks
+
+Observe-only hooks to externalize all print/logfire side effects from
+the agent loop. The agent fires hooks; main.py wires in concrete
+implementations (console rendering, logfire logging).
+
+```python
 # hooks.py — observe-only event hooks (fire-and-forget, no return value)
 EventHook = Callable[..., Awaitable[None]]
 
@@ -50,7 +56,7 @@ for hook in self.hooks.on_message:
 for hook in self.hooks.on_tool_call:
     await hook(call.name, call.arguments)
 
-# main.py — composition root with interactive REPL
+# main.py — composition root wires in hooks
 async def render_message(text: str) -> None:
     print(Markdown(text))
 
@@ -67,14 +73,9 @@ hooks = Hooks(
     on_tool_result=[log_tool_exec],
 )
 agent = Agent(client=..., model=..., runtime=runtime, hooks=hooks)
-
-# interactive REPL
-while True:
-    prompt = input("> ")
-    result = await agent.run_until_idle(prompt)
 ```
 
-### 07: Middleware & Context
+### 08: Middleware & Context
 
 Now that hooks exist for observation, add middleware that *transforms*
 and context for dependency injection. Motivated by wanting to gate bash
@@ -123,7 +124,7 @@ async def restrict_paths(ctx, call) -> ToolCallDecision: ...
 async def default_completion_policy(ctx, completion, contents) -> CompletionDecision: ...
 ```
 
-### 08: Persistence
+### 09: Persistence
 
 SQLite turn/tool log. Just a hook — no framework changes.
 
@@ -141,7 +142,7 @@ hooks.on_message.append(store.log_turn)
 hooks.on_tool_result.append(store.log_tool_call)
 ```
 
-### 09: Sub-agents
+### 10: Sub-agents
 
 Sub-agent = tool handler wrapping another Agent instance.
 
@@ -153,7 +154,7 @@ async def run_search_agent(args: SearchArgs, ctx: AgentContext) -> dict:
     return {"result": extract_text(result)}
 ```
 
-### 10: Phases
+### 11: Phases
 
 Just middleware — `state.mode` on context + tool filtering.
 
@@ -174,7 +175,7 @@ async def generate_plan(args, ctx):
     return {"status": "switched to execute mode"}
 ```
 
-### 11: Eval + Prompt Optimization (capstone)
+### 12: Eval + Prompt Optimization (capstone)
 
 - Parallel deep research queries
 - Logfire traces to inspect per-turn decisions
