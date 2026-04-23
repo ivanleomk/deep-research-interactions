@@ -21,13 +21,12 @@ import sys
 
 from google.genai import Client
 
+HAS_LOGFIRE = False
 try:
     import logfire
-
-    logfire.configure(console=False, scrubbing=False)
     HAS_LOGFIRE = True
 except ImportError:
-    HAS_LOGFIRE = False
+    pass
 
 
 def inspect(client: Client, interaction_id: str) -> None:
