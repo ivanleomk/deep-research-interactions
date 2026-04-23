@@ -175,9 +175,13 @@ async def generate_plan(args, ctx):
     return {"status": "switched to execute mode"}
 ```
 
-### 12: Eval + Prompt Optimization (capstone)
+### 12: Tuned Prompts
 
-- Parallel deep research queries
-- Logfire traces to inspect per-turn decisions
-- Interactions API IDs to checkpoint/restore
-- Prompt-engineering feedback loop: observe → diagnose → fork → re-run
+Prompt-tuning toolkit — no agent code changes, just tooling.
+
+- `SKILL.md` — documents the observe → diagnose → fork → re-run workflow
+- `replay.py` — CLI to inspect and fork past Interactions API calls
+  - `inspect <ID>` — show input/output of a stored interaction
+  - `fork <ID> --system "..." --input "..."` — replay from checkpoint with modified prompts
+  - `list` — query Logfire for recent interaction IDs
+- Logfire SQL recipes for finding delegate_search queries, extracting interaction IDs, comparing token usage
