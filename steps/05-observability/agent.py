@@ -147,8 +147,9 @@ async def main():
         max_turns=5,
     )
 
-    result = await agent.run_until_idle("Read me a README file")
-    print(result)
+    with logfire.span("agent.session"):
+        result = await agent.run_until_idle("Read me a README file")
+        print(result)
 
 
 if __name__ == "__main__":

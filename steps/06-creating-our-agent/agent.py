@@ -18,7 +18,7 @@ from google.genai._interactions.types import Interaction
 from rich import print
 
 from runtime import ToolRuntime
-from api_types import Content
+from api_types import Content, Turn
 
 logfire.configure(console=False, scrubbing=False)
 
@@ -40,8 +40,9 @@ class Agent:
         self.model = model
         self.runtime = runtime
         self.max_turns = max_turns
+        self.history: list[Turn] = []
 
-    async def run(self, contents: list[Content], *, run_id: str, turn: int) -> Interaction:
+    async def run(self, *, run_id: str, turn: int) -> Interaction:
         """Single turn: call the model, execute tool calls, return completion."""
         turn_id = generate_id()
 
@@ -54,18 +55,20 @@ class Agent:
                 turn_id=turn_id,
                 turn=turn,
                 model=self.model,
-                input=contents,
+                input=self.history,
                 tools=self.runtime.get_tool_schemas(),
             )
 
             completion = self.client.interactions.create(
                 model=self.model,
-                input=contents,
+                input=self.history,
                 tools=self.runtime.get_tool_schemas(),
             )
 
             if not completion.outputs:
                 raise RuntimeError("The model did not provide a response.")
+
+            self.history.append({"role": "model", "content": completion.outputs})
 
             logfire.info(
                 "llm.response",
@@ -81,6 +84,7 @@ class Agent:
                 item for item in completion.outputs if item.type == "function_call"
             ]
 
+            tool_results: list[Content] = []
             for call in tool_calls:
                 tool_start = time.monotonic()
                 result = await self.runtime.execute(call.name, call.arguments)
@@ -97,7 +101,7 @@ class Agent:
                     duration_ms=round((time.monotonic() - tool_start) * 1000),
                 )
 
-                contents.append(
+                tool_results.append(
                     {
                         "type": "function_result",
                         "call_id": call.id,
@@ -106,16 +110,19 @@ class Agent:
                     }
                 )
 
+            if tool_results:
+                self.history.append({"role": "user", "content": tool_results})
+
         return completion
 
     async def run_until_idle(self, prompt: str) -> Interaction:
         """Loop run() until the model stops calling tools or max_turns is hit."""
-        contents: list[Content] = [{"text": prompt, "type": "text"}]
+        self.history.append({"role": "user", "content": prompt})
         run_id = generate_id()
 
         with logfire.span("agent.run", run_id=run_id, prompt=prompt):
             for turn in range(1, self.max_turns + 1):
-                completion = await self.run(contents, run_id=run_id, turn=turn)
+                completion = await self.run(run_id=run_id, turn=turn)
 
                 has_tool_calls = any(
                     item.type == "function_call" for item in completion.outputs

@@ -5,6 +5,7 @@ Composition root — wires up the agent and runs an interactive REPL.
 import asyncio
 import warnings
 
+import logfire
 from google.genai import Client
 from rich import print
 from rich.markdown import Markdown
@@ -28,24 +29,25 @@ async def main():
 
     print("[bold]Agent ready. Type a message or 'exit' to quit.[/bold]\n")
 
-    while True:
-        try:
-            prompt = input("> ")
-        except (EOFError, KeyboardInterrupt):
-            break
+    with logfire.span("agent.session"):
+        while True:
+            try:
+                prompt = input("> ")
+            except (EOFError, KeyboardInterrupt):
+                break
 
-        if prompt.strip().lower() in ("exit", "quit"):
-            break
+            if prompt.strip().lower() in ("exit", "quit"):
+                break
 
-        if not prompt.strip():
-            continue
+            if not prompt.strip():
+                continue
 
-        completion = await agent.run_until_idle(prompt)
+            completion = await agent.run_until_idle(prompt)
 
-        for item in completion.outputs:
-            if item.type == "text":
-                print()
-                print(Markdown(item.text))
+            for item in completion.outputs:
+                if item.type == "text":
+                    print()
+                    print(Markdown(item.text))
 
 
 if __name__ == "__main__":
