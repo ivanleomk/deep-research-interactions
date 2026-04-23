@@ -18,6 +18,8 @@ from google.genai._interactions.types import Interaction
 from lib.runtime import ToolRuntime
 from lib.api_types import Content
 from lib.hooks import Hooks
+from lib.context import AgentContext, TurnContext
+from lib.middleware import Middleware, PreparedRequest, ToolCallDecision
 
 logfire.configure(console=False, scrubbing=False)
 
@@ -35,16 +37,26 @@ class Agent:
         runtime: ToolRuntime,
         max_turns: int = 10,
         hooks: Hooks | None = None,
+        middleware: Middleware | None = None,
+        agent_ctx: AgentContext | None = None,
     ) -> None:
         self.client = client
         self.model = model
         self.runtime = runtime
         self.max_turns = max_turns
         self.hooks = hooks or Hooks()
+        self.middleware = middleware or Middleware()
+        self.agent_ctx = agent_ctx or AgentContext()
 
     async def run(self, contents: list[Content], *, run_id: str, turn: int) -> Interaction:
         """Single turn: call the model, execute tool calls, return completion."""
         turn_id = generate_id()
+        turn_ctx = TurnContext(
+            run_id=run_id,
+            turn=turn,
+            max_turns=self.max_turns,
+            agent_ctx=self.agent_ctx,
+        )
 
         for hook in self.hooks.on_turn_start:
             await hook(turn)
@@ -52,20 +64,27 @@ class Agent:
         with logfire.span("agent.turn", run_id=run_id, turn_id=turn_id, turn=turn):
             turn_start = time.monotonic()
 
+            prepared = PreparedRequest(
+                input=contents,
+                tools=self.runtime.get_tool_schemas(),
+            )
+            for mw in self.middleware.before_request:
+                prepared = await mw(turn_ctx, prepared)
+
             logfire.info(
                 "llm.request",
                 run_id=run_id,
                 turn_id=turn_id,
                 turn=turn,
                 model=self.model,
-                input=contents,
-                tools=self.runtime.get_tool_schemas(),
+                input=prepared.input,
+                tools=prepared.tools,
             )
 
             completion = self.client.interactions.create(
                 model=self.model,
-                input=contents,
-                tools=self.runtime.get_tool_schemas(),
+                input=prepared.input,
+                tools=prepared.tools,
             )
 
             if not completion.outputs:
@@ -93,6 +112,23 @@ class Agent:
             for call in tool_calls:
                 for hook in self.hooks.on_tool_call:
                     await hook(call.name, call.arguments)
+
+                decision = ToolCallDecision(action="allow")
+                for mw in self.middleware.before_tool_call:
+                    decision = await mw(turn_ctx, call.name, call.arguments)
+                    if decision.action == "reject":
+                        break
+
+                if decision.action == "reject":
+                    contents.append(
+                        {
+                            "type": "function_result",
+                            "call_id": call.id,
+                            "name": call.name,
+                            "result": f"Rejected: {decision.rejection}",
+                        }
+                    )
+                    continue
 
                 tool_start = time.monotonic()
                 result = await self.runtime.execute(call.name, call.arguments)
