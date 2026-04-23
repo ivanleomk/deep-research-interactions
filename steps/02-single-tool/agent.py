@@ -26,12 +26,12 @@ read_file_tool = {
 
 
 client = Client()
-contents = [{"text": "Read me a README file", "type": "text"}]
+history = [{"role": "user", "content": "Read me a README file"}]
 
 
 completion = client.interactions.create(
     model="gemini-3-flash-preview",
-    input=contents,
+    input=history,
     tools=[read_file_tool],
 )
 
@@ -40,14 +40,16 @@ response = completion.outputs
 if not response:
     raise RuntimeError("The model did not provide a response")
 
+history.append({"role": "model", "content": response})
 
 function_calls = [item for item in response if item.type == "function_call"]
 
+tool_results = []
 for call in function_calls:
     if call.name == "read_file":
         print(f"Tool call 'read_file': {call}")
 
-        contents.append(
+        tool_results.append(
             {
                 "type": "function_result",
                 "call_id": call.id,
@@ -58,9 +60,11 @@ for call in function_calls:
     else:
         print(f"Unknown Tool Call {call}")
 
+history.append({"role": "user", "content": tool_results})
+
 completion = client.interactions.create(
     model="gemini-3-flash-preview",
-    input=contents,
+    input=history,
     tools=[read_file_tool],
 )
 
