@@ -91,28 +91,28 @@ async def bash(args: BashArgs) -> dict[str, Any]:
         stderr=asyncio.subprocess.PIPE,
     )
     stdout, stderr = await proc.communicate()
-    
+
     exit_code = proc.returncode
     stdout_str = stdout.decode()
     stderr_str = stderr.decode()
-    
+
     # Build formatted result
     lines = []
     lines.append(f"Command: {args.command}")
     lines.append(f"Exit code: {exit_code}")
-    
+
     if stdout_str:
         lines.append("")
         lines.append("<stdout>")
         lines.append(stdout_str)
         lines.append("</stdout>")
-    
+
     if stderr_str:
         lines.append("")
         lines.append("<stderr>")
         lines.append(stderr_str)
         lines.append("</stderr>")
-    
+
     return {
         "result": "\n".join(lines),
         "exit_code": exit_code,
@@ -185,8 +185,8 @@ async def edit_file(args: EditFileArgs) -> dict[str, Any]:
     if count > 1 and not args.replace_all:
         return {
             "error": f"old_str appears {count} times in {args.path}. "
-                     f"Set replace_all=true to replace all occurrences, "
-                     f"or use a more precise/unique old_str."
+            f"Set replace_all=true to replace all occurrences, "
+            f"or use a more precise/unique old_str."
         }
 
     if args.replace_all:
@@ -241,7 +241,9 @@ def make_search_web_tool(exa: Any) -> Tool:
                 f"</result>"
             )
 
-        return {"result": f"Search results for: {args.query}\n\n" + "\n".join(formatted)}
+        return {
+            "result": f"Search results for: {args.query}\n\n" + "\n".join(formatted)
+        }
 
     return Tool(
         name="search_web",
@@ -321,7 +323,7 @@ def make_delegate_search_tool(
 
     return Tool(
         name="delegate_search",
-        description="Delegate research questions to search subagents that will search the web and return a written answer. Each query should be a specific, natural question. Do NOT cram multiple topics into one query.",
+        description="Delegate 1 to 3 distinct web research queries to search subagents.",
         args_model=DelegateSearchArgs,
         handler=delegate_search,
     )
