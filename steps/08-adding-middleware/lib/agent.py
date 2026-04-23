@@ -48,6 +48,7 @@ class Agent:
         self.hooks = hooks or Hooks()
         self.middleware = middleware or Middleware()
         self.agent_ctx = agent_ctx or AgentContext()
+        self.contents: list[Content] = []
 
     async def run(self, contents: list[Content], *, run_id: str, turn: int) -> Interaction:
         """Single turn: call the model, execute tool calls, return completion."""
@@ -170,12 +171,12 @@ class Agent:
 
     async def run_until_idle(self, prompt: str) -> Interaction:
         """Loop run() until the model stops calling tools or max_turns is hit."""
-        contents: list[Content] = [{"text": prompt, "type": "text"}]
+        self.contents.append({"text": prompt, "type": "text"})
         run_id = generate_id()
 
         with logfire.span("agent.run", run_id=run_id, prompt=prompt):
             for turn in range(1, self.max_turns + 1):
-                completion = await self.run(contents, run_id=run_id, turn=turn)
+                completion = await self.run(self.contents, run_id=run_id, turn=turn)
 
                 has_tool_calls = any(
                     item.type == "function_call" for item in completion.outputs
