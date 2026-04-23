@@ -139,7 +139,7 @@ async def main():
     client = Client()
     exa = Exa(api_key=os.getenv("EXA_API_KEY"))
 
-    search_web_tool = make_search_web_tool(exa)
+    SEARCH_WEB_TOOL = make_search_web_tool(exa)
 
     console = Console()
 
@@ -147,7 +147,7 @@ async def main():
         statuses: list[str] = ["Starting..." for _ in queries]
 
         def build_display() -> Table:
-            table = Table(show_header=True, expand=True, border_style="dim")
+            table = Table(show_header=True, show_lines=True, expand=True, border_style="dim")
             table.add_column("Query", style="bold", ratio=1)
             table.add_column("Status", ratio=2)
             for i, query in enumerate(queries):
@@ -173,7 +173,7 @@ async def main():
                 client=client,
                 model="gemini-3-flash-preview",
                 system_instruction=SEARCH_SUBAGENT_SYSTEM_INSTRUCTION,
-                runtime=ToolRuntime(tools=[search_web_tool]),
+                runtime=ToolRuntime(tools=[SEARCH_WEB_TOOL]),
                 max_turns=3,
                 hooks=Hooks(
                     on_tool_call=[on_tool_call],
@@ -196,7 +196,7 @@ async def main():
             )
         return list(results)
 
-    delegate_search_tool = make_delegate_search_tool(run_searches)
+    DELEGATE_SEARCH_TOOL = make_delegate_search_tool(run_searches)
 
     agent = Agent(
         client=client,
@@ -208,7 +208,7 @@ async def main():
                 BASH_TOOL,
                 WRITE_FILE_TOOL,
                 EDIT_FILE_TOOL,
-                delegate_search_tool,
+                DELEGATE_SEARCH_TOOL,
             ]
         ),
         max_turns=5,

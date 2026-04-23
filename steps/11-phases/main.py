@@ -66,6 +66,12 @@ async def render_message(text: str) -> None:
 
 async def render_tool_call(name: str, args: dict) -> None:
     if name == "delegate_search":
+        label = Text("  + ", style="green")
+        label.append("delegate_search", style="bold")
+        print(label)
+        for q in args.get("queries", []):
+            print(Text(f"    -> {q}", style="dim"))
+        print()
         return
 
 
@@ -139,7 +145,7 @@ async def main():
     client = Client()
     exa = Exa(api_key=os.getenv("EXA_API_KEY"))
 
-    search_web_tool = make_search_web_tool(exa)
+    SEARCH_WEB_TOOL = make_search_web_tool(exa)
 
     console = Console()
 
@@ -147,7 +153,7 @@ async def main():
         statuses: list[str] = ["Starting..." for _ in queries]
 
         def build_display() -> Table:
-            table = Table(show_header=True, expand=True, border_style="dim")
+            table = Table(show_header=True, show_lines=True, expand=True, border_style="dim")
             table.add_column("Query", style="bold", ratio=1)
             table.add_column("Status", ratio=2)
             for i, query in enumerate(queries):
@@ -173,7 +179,7 @@ async def main():
                 client=client,
                 model="gemini-3-flash-preview",
                 system_instruction=SEARCH_SUBAGENT_SYSTEM_INSTRUCTION,
-                runtime=ToolRuntime(tools=[search_web_tool]),
+                runtime=ToolRuntime(tools=[SEARCH_WEB_TOOL]),
                 max_turns=3,
                 hooks=Hooks(
                     on_tool_call=[on_tool_call],
@@ -196,11 +202,12 @@ async def main():
             )
         return list(results)
 
-    delegate_search_tool = make_delegate_search_tool(run_searches)
+    DELEGATE_SEARCH_TOOL = make_delegate_search_tool(run_searches)
 
     agent = Agent(
         client=client,
-        model="gemini-3-flash-preview",
+        model="gemini-3.1-pro",
+        generation_config={"thinking_level": "low", "thinking_summaries": "auto"},
         runtime=ToolRuntime(
             tools=[
                 READ_FILE_TOOL,
@@ -208,7 +215,7 @@ async def main():
                 WRITE_FILE_TOOL,
                 EDIT_FILE_TOOL,
                 GENERATE_PLAN_TOOL,
-                delegate_search_tool,
+                DELEGATE_SEARCH_TOOL,
             ]
         ),
         max_turns=5,
