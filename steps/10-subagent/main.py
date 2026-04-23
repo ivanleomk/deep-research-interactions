@@ -11,7 +11,10 @@ from typing import Any
 from exa_py import Exa
 from google.genai import Client
 from rich import print
+from rich.console import Console
+from rich.live import Live
 from rich.markdown import Markdown
+from rich.table import Table
 from rich.text import Text
 
 from lib.agent import Agent
@@ -64,18 +67,14 @@ async def render_message(text: str) -> None:
 
 async def render_tool_call(name: str, args: dict) -> None:
     if name == "delegate_search":
-        queries = args.get("queries", [])
-        n = len(queries)
-        label = Text("  * ", style="yellow")
-        label.append(f"Spinning up {n} sub-agent{'s' if n != 1 else ''}...", style="bold")
-        print(label)
-        for q in queries:
-            print(Text(f"     - {q}", style="dim"))
-        print()
+        return
 
 
 async def render_tool_result(name: str, args: dict, result: Any) -> None:
     """Render a one-line tool result summary — ✓ on success, ✗ on error."""
+    if name == "delegate_search":
+        return
+
     if "error" in result:
         label = Text("  x ", style="red")
         label.append(f"{name} ", style="bold")
@@ -142,20 +141,62 @@ async def main():
 
     search_web_tool = make_search_web_tool(exa)
 
-    async def spawn_search_agent(query: str) -> str:
-        sub = Agent(
-            client=client,
-            model="gemini-3-flash-preview",
-            system_instruction=SEARCH_SUBAGENT_SYSTEM_INSTRUCTION,
-            runtime=ToolRuntime(tools=[search_web_tool]),
-            max_turns=3,
-            middleware=Middleware(before_request=[summarize_on_last_turn]),
-        )
-        completion = await sub.run_until_idle(query)
-        texts = [item.text for item in completion.outputs if item.type == "text"]
-        return "\n".join(texts) if texts else "(sub-agent produced no text output)"
+    console = Console()
 
-    delegate_search_tool = make_delegate_search_tool(spawn_search_agent)
+    async def run_searches(queries: list[str]) -> list[str]:
+        statuses: list[str] = ["Starting..." for _ in queries]
+
+        def build_display() -> Table:
+            table = Table(show_header=True, expand=True, border_style="dim")
+            table.add_column("Query", style="bold", ratio=1)
+            table.add_column("Status", ratio=2)
+            for i, query in enumerate(queries):
+                table.add_row(query, statuses[i])
+            return table
+
+        async def run_one(idx: int, query: str, live: Live) -> str:
+            async def on_tool_call(name: str, args: dict) -> None:
+                if name == "search_web":
+                    statuses[idx] = f"Searching: {args.get('query', '')}"
+                    live.update(build_display())
+
+            async def on_tool_result(name: str, args: dict, result: Any) -> None:
+                if name == "search_web":
+                    statuses[idx] = "Reading results..."
+                    live.update(build_display())
+
+            async def on_message(text: str) -> None:
+                statuses[idx] = text[:300]
+                live.update(build_display())
+
+            sub = Agent(
+                client=client,
+                model="gemini-3-flash-preview",
+                system_instruction=SEARCH_SUBAGENT_SYSTEM_INSTRUCTION,
+                runtime=ToolRuntime(tools=[search_web_tool]),
+                max_turns=3,
+                hooks=Hooks(
+                    on_tool_call=[on_tool_call],
+                    on_tool_result=[on_tool_result],
+                    on_message=[on_message],
+                ),
+                middleware=Middleware(before_request=[summarize_on_last_turn]),
+            )
+            completion = await sub.run_until_idle(query)
+            texts = [item.text for item in completion.outputs if item.type == "text"]
+            answer = "\n".join(texts) if texts else "(no output)"
+            snippet = answer.replace("\n", " ")[:120]
+            statuses[idx] = f"{snippet}..."
+            live.update(build_display())
+            return answer
+
+        with Live(build_display(), console=console, refresh_per_second=4) as live:
+            results = await asyncio.gather(
+                *(run_one(i, q, live) for i, q in enumerate(queries))
+            )
+        return list(results)
+
+    delegate_search_tool = make_delegate_search_tool(run_searches)
 
     agent = Agent(
         client=client,

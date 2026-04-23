@@ -284,14 +284,14 @@ class DelegateSearchArgs(BaseModel):
 
 
 def make_delegate_search_tool(
-    spawn_search_agent: Callable[[str], Awaitable[str]],
+    run_searches: Callable[[list[str]], Awaitable[list[str]]],
 ) -> Tool:
-    """Create a delegate_search tool. The caller provides the spawn function."""
+    """Create a delegate_search tool. The caller provides a function that
+    receives all queries and returns all answers (handling parallelism and
+    live display internally)."""
 
     async def delegate_search(args: DelegateSearchArgs) -> dict[str, Any]:
-        answers = await asyncio.gather(
-            *(spawn_search_agent(q) for q in args.queries)
-        )
+        answers = await run_searches(args.queries)
         results = [
             f"<result>\n<query>{q}</query>\n<answer>\n{a}\n</answer>\n</result>"
             for q, a in zip(args.queries, answers)
