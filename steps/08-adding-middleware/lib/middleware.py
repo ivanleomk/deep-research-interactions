@@ -13,13 +13,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Literal
 
-from lib.api_types import Content
+from lib.api_types import Content, Turn
 from lib.context import TurnContext
 
 
 @dataclass
 class PreparedRequest:
-    input: list[Content]
+    input: list[Turn]
     tools: list[dict[str, Any]]
 
 
@@ -35,8 +35,12 @@ class CompletionDecision:
     follow_up: Content | None = None
 
 
-BeforeRequestMiddleware = Callable[[TurnContext, PreparedRequest], Awaitable[PreparedRequest]]
-BeforeToolCallMiddleware = Callable[[TurnContext, str, dict[str, Any] | None], Awaitable[ToolCallDecision]]
+BeforeRequestMiddleware = Callable[
+    [TurnContext, PreparedRequest], Awaitable[PreparedRequest]
+]
+BeforeToolCallMiddleware = Callable[
+    [TurnContext, str, dict[str, Any] | None], Awaitable[ToolCallDecision]
+]
 CompletionPolicy = Callable[[TurnContext, list[Content]], Awaitable[CompletionDecision]]
 
 
@@ -52,14 +56,24 @@ class Middleware:
 # ---------------------------------------------------------------------------
 
 
-async def summarize_on_last_turn(ctx: TurnContext, req: PreparedRequest) -> PreparedRequest:
+async def summarize_on_last_turn(
+    ctx: TurnContext, req: PreparedRequest
+) -> PreparedRequest:
     """On the final turn, strip tools so the model must respond with text."""
     if ctx.turn < ctx.max_turns:
         return req
 
     req.tools = []
     req.input = req.input + [
-        {"type": "text", "text": "You have no remaining turns. Summarize your progress so far."}
+        {
+            "role": "user",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "You've hit the maximum number of tool calls you can execute before you need to get back to the user with your current progres. Tell the user what you've accomplished, summarise what you plan to do and then ask for clarification before continuing",
+                }
+            ],
+        }
     ]
     return req
 
@@ -67,7 +81,9 @@ async def summarize_on_last_turn(ctx: TurnContext, req: PreparedRequest) -> Prep
 FILE_TOOLS = {"read_file", "write_file", "edit_file"}
 
 
-async def restrict_paths(ctx: TurnContext, name: str, args: dict[str, Any] | None) -> ToolCallDecision:
+async def restrict_paths(
+    ctx: TurnContext, name: str, args: dict[str, Any] | None
+) -> ToolCallDecision:
     """Reject file tools that target paths outside allowed_paths."""
     if name not in FILE_TOOLS:
         return ToolCallDecision(action="allow")

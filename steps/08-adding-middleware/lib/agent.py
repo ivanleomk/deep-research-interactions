@@ -17,7 +17,7 @@ from google.genai import Client
 from google.genai._interactions import BadRequestError
 from google.genai._interactions.types import Interaction
 from lib.runtime import ToolRuntime
-from lib.api_types import Content
+from lib.api_types import Content, Turn
 from lib.hooks import Hooks
 from lib.context import AgentContext, TurnContext
 from lib.middleware import Middleware, PreparedRequest, ToolCallDecision
@@ -48,9 +48,9 @@ class Agent:
         self.hooks = hooks or Hooks()
         self.middleware = middleware or Middleware()
         self.agent_ctx = agent_ctx or AgentContext()
-        self.contents: list[Content] = []
+        self.history: list[Turn] = []
 
-    async def run(self, contents: list[Content], *, run_id: str, turn: int) -> Interaction:
+    async def run(self, *, run_id: str, turn: int) -> Interaction:
         """Single turn: call the model, execute tool calls, return completion."""
         turn_id = generate_id()
         turn_ctx = TurnContext(
@@ -67,7 +67,7 @@ class Agent:
             turn_start = time.monotonic()
 
             prepared = PreparedRequest(
-                input=contents,
+                input=self.history,
                 tools=self.runtime.get_tool_schemas(),
             )
             with logfire.span("middleware.before_request"):
@@ -119,6 +119,27 @@ class Agent:
                 duration_ms=round((time.monotonic() - turn_start) * 1000),
             )
 
+            model_content: list[Content] = []
+            for item in completion.outputs:
+                if item.type == "function_call":
+                    entry: Content = {
+                        "type": "function_call",
+                        "id": item.id,
+                        "name": item.name,
+                        "arguments": item.arguments,
+                    }
+                    if item.signature is not None:
+                        entry["signature"] = item.signature
+                    model_content.append(entry)
+                elif item.type == "thought":
+                    entry = {"type": "thought", "signature": item.signature}
+                    if item.summary is not None:
+                        entry["summary"] = item.summary
+                    model_content.append(entry)
+                else:
+                    model_content.append(item.to_dict())
+            self.history.append({"role": "model", "content": model_content})
+
             for item in completion.outputs:
                 if item.type == "text":
                     for hook in self.hooks.on_message:
@@ -128,6 +149,7 @@ class Agent:
                 item for item in completion.outputs if item.type == "function_call"
             ]
 
+            tool_results: list[Content] = []
             for call in tool_calls:
                 for hook in self.hooks.on_tool_call:
                     await hook(call.name, call.arguments)
@@ -151,7 +173,7 @@ class Agent:
                             break
 
                 if decision.action == "reject":
-                    contents.append(
+                    tool_results.append(
                         {
                             "type": "function_result",
                             "call_id": call.id,
@@ -178,7 +200,7 @@ class Agent:
                 for hook in self.hooks.on_tool_result:
                     await hook(call.name, call.arguments, result["response"])
 
-                contents.append(
+                tool_results.append(
                     {
                         "type": "function_result",
                         "call_id": call.id,
@@ -187,16 +209,19 @@ class Agent:
                     }
                 )
 
+            if tool_results:
+                self.history.append({"role": "user", "content": tool_results})
+
         return completion
 
     async def run_until_idle(self, prompt: str) -> Interaction:
         """Loop run() until the model stops calling tools or max_turns is hit."""
-        self.contents.append({"text": prompt, "type": "text"})
+        self.history.append({"role": "user", "content": prompt})
         run_id = generate_id()
 
         with logfire.span("agent.run", run_id=run_id, prompt=prompt):
             for turn in range(1, self.max_turns + 1):
-                completion = await self.run(self.contents, run_id=run_id, turn=turn)
+                completion = await self.run(run_id=run_id, turn=turn)
 
                 has_tool_calls = any(
                     item.type == "function_call" for item in completion.outputs
