@@ -138,7 +138,10 @@ class Agent:
                     model_content.append(entry)
                 else:
                     model_content.append(item.to_dict())
-            self.history.append({"role": "model", "content": model_content})
+            model_turn: Turn = {"role": "model", "content": model_content}
+            self.history.append(model_turn)
+            for hook in self.hooks.on_turn:
+                await hook(model_turn)
 
             for item in completion.outputs:
                 if item.type == "text":
@@ -210,13 +213,19 @@ class Agent:
                 )
 
             if tool_results:
-                self.history.append({"role": "user", "content": tool_results})
+                tool_turn: Turn = {"role": "user", "content": tool_results}
+                self.history.append(tool_turn)
+                for hook in self.hooks.on_turn:
+                    await hook(tool_turn)
 
         return completion
 
     async def run_until_idle(self, prompt: str) -> Interaction:
         """Loop run() until the model stops calling tools or max_turns is hit."""
-        self.history.append({"role": "user", "content": prompt})
+        user_turn: Turn = {"role": "user", "content": prompt}
+        self.history.append(user_turn)
+        for hook in self.hooks.on_turn:
+            await hook(user_turn)
         run_id = generate_id()
 
         with logfire.span("agent.run", run_id=run_id, prompt=prompt):

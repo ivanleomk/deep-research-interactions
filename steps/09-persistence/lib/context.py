@@ -11,11 +11,14 @@ and adds per-turn state like the current turn number and run ID.
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from lib.store import TurnStore
+
 
 @dataclass
 class AgentContext:
     cwd: Path = field(default_factory=lambda: Path("."))
     allowed_paths: list[Path] | None = None
+    store: TurnStore | None = None
 
 
 @dataclass

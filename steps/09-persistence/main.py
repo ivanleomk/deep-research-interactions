@@ -13,11 +13,13 @@ from rich.markdown import Markdown
 from rich.text import Text
 
 from lib.agent import Agent
+from lib.api_types import Turn
 from lib.context import AgentContext
 from lib.runtime import ToolRuntime
 from lib.tools import READ_FILE_TOOL, BASH_TOOL, WRITE_FILE_TOOL, EDIT_FILE_TOOL
 from lib.hooks import Hooks
 from lib.middleware import Middleware, restrict_paths, summarize_on_last_turn
+from lib.store import TurnStore
 
 warnings.filterwarnings("ignore", message=".*interactions.*", category=UserWarning)
 
@@ -69,10 +71,18 @@ async def main():
         on_tool_result=[render_tool_result],
     )
 
+    store = TurnStore(base_dir=Path(".conversations"))
+
     agent_ctx = AgentContext(
         cwd=Path("."),
         allowed_paths=[Path(".").resolve()],
+        store=store,
     )
+
+    async def persist_turn(turn: Turn) -> None:
+        agent_ctx.store.append(turn)
+
+    hooks.on_turn.append(persist_turn)
 
     middleware = Middleware(
         before_request=[summarize_on_last_turn],

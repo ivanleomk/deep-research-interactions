@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
+from lib.api_types import Turn
+
 EventHook = Callable[..., Awaitable[None]]
 
 
@@ -14,3 +16,4 @@ class Hooks:
     on_tool_result: list[EventHook] = field(
         default_factory=list
     )  # (name: str, args: dict, result: dict)
+    on_turn: list[EventHook] = field(default_factory=list)  # (turn: Turn)
