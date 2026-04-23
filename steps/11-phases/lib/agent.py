@@ -107,7 +107,7 @@ class Agent:
                     }
                     if self.generation_config:
                         create_kwargs["generation_config"] = self.generation_config
-                    completion = self.client.interactions.create(**create_kwargs)
+                    completion = await self.client.aio.interactions.create(**create_kwargs)
                     break
                 except BadRequestError as e:
                     if "malformed_tool_call" in str(e) and attempt < max_retries:

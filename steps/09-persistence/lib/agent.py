@@ -96,7 +96,7 @@ class Agent:
             max_retries = 3
             for attempt in range(1, max_retries + 1):
                 try:
-                    completion = self.client.interactions.create(
+                    completion = await self.client.aio.interactions.create(
                         model=self.model,
                         input=prepared.input,
                         tools=prepared.tools,

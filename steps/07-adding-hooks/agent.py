@@ -65,7 +65,7 @@ class Agent:
                 tools=self.runtime.get_tool_schemas(),
             )
 
-            completion = self.client.interactions.create(
+            completion = await self.client.aio.interactions.create(
                 model=self.model,
                 input=self.history,
                 tools=self.runtime.get_tool_schemas(),

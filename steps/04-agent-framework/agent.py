@@ -41,7 +41,7 @@ class Agent:
         Returns the completion object. The caller can inspect
         completion.outputs to decide whether to continue.
         """
-        completion = self.client.interactions.create(
+        completion = await self.client.aio.interactions.create(
             model=self.model,
             input=self.history,
             tools=self.runtime.get_tool_schemas(),
