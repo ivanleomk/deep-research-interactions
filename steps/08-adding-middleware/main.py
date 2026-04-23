@@ -4,6 +4,7 @@ Composition root — wires up the agent and runs an interactive REPL.
 
 import asyncio
 import warnings
+from pathlib import Path
 from typing import Any
 
 from google.genai import Client
@@ -12,9 +13,11 @@ from rich.markdown import Markdown
 from rich.text import Text
 
 from lib.agent import Agent
+from lib.context import AgentContext
 from lib.runtime import ToolRuntime
 from lib.tools import READ_FILE_TOOL, BASH_TOOL, WRITE_FILE_TOOL, EDIT_FILE_TOOL
 from lib.hooks import Hooks
+from lib.middleware import Middleware, restrict_paths, summarize_on_last_turn
 
 warnings.filterwarnings("ignore", message=".*interactions.*", category=UserWarning)
 
@@ -66,6 +69,16 @@ async def main():
         on_tool_result=[render_tool_result],
     )
 
+    agent_ctx = AgentContext(
+        cwd=Path("."),
+        allowed_paths=[Path(".").resolve()],
+    )
+
+    middleware = Middleware(
+        before_request=[summarize_on_last_turn],
+        before_tool_call=[restrict_paths],
+    )
+
     agent = Agent(
         client=Client(),
         model="gemini-3-flash-preview",
@@ -74,6 +87,8 @@ async def main():
         ),
         max_turns=15,
         hooks=hooks,
+        middleware=middleware,
+        agent_ctx=agent_ctx,
     )
 
     print("[bold]Agent ready. Type a message or 'exit' to quit.[/bold]\n")

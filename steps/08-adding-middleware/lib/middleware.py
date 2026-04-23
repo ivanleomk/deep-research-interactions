@@ -51,6 +51,18 @@ class Middleware:
 # ---------------------------------------------------------------------------
 
 
+async def summarize_on_last_turn(ctx: TurnContext, req: PreparedRequest) -> PreparedRequest:
+    """On the final turn, strip tools so the model must respond with text."""
+    if ctx.turn < ctx.max_turns:
+        return req
+
+    req.tools = []
+    req.input = req.input + [
+        {"type": "text", "text": "You have no remaining turns. Summarize your progress so far."}
+    ]
+    return req
+
+
 async def restrict_paths(ctx: TurnContext, name: str, args: dict[str, Any] | None) -> ToolCallDecision:
     """Reject file tools that target paths outside allowed_paths."""
     allowed = ctx.agent_ctx.allowed_paths
