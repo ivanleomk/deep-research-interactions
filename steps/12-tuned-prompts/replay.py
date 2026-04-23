@@ -84,7 +84,7 @@ def fork(
     client: Client,
     interaction_id: str,
     *,
-    model: str = "gemini-3.1-pro",
+    model: str = "gemini-3.1-pro-preview",
     system_instruction: str | None = None,
     new_input: str | None = None,
     generation_config: dict | None = None,
@@ -179,7 +179,7 @@ def main() -> None:
     # fork
     p_fork = sub.add_parser("fork", help="Fork from a checkpoint")
     p_fork.add_argument("interaction_id")
-    p_fork.add_argument("--model", default="gemini-3.1-pro")
+    p_fork.add_argument("--model", default="gemini-3.1-pro-preview")
     p_fork.add_argument("--system", dest="system_instruction", help="New system instruction")
     p_fork.add_argument("--input", dest="new_input", help="New user input")
 
