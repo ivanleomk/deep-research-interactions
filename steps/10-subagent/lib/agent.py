@@ -11,13 +11,14 @@ focused purely on conversation management.
 
 import time
 import uuid
+from typing import Any
 
 import logfire
 from google.genai import Client
 from google.genai._interactions import BadRequestError
 from google.genai._interactions.types import Interaction
 from lib.runtime import ToolRuntime
-from lib.api_types import Content, Turn
+from lib.api_types import Content, GenerationConfig, Turn
 from lib.hooks import Hooks
 from lib.context import AgentContext, TurnContext
 from lib.middleware import Middleware, PreparedRequest, ToolCallDecision
@@ -37,6 +38,7 @@ class Agent:
         model: str,
         runtime: ToolRuntime,
         system_instruction: str | None = None,
+        generation_config: GenerationConfig | None = None,
         max_turns: int = 10,
         hooks: Hooks | None = None,
         middleware: Middleware | None = None,
@@ -46,6 +48,7 @@ class Agent:
         self.model = model
         self.runtime = runtime
         self.system_instruction = system_instruction
+        self.generation_config = generation_config
         self.max_turns = max_turns
         self.hooks = hooks or Hooks()
         self.middleware = middleware or Middleware()
@@ -96,12 +99,15 @@ class Agent:
             max_retries = 3
             for attempt in range(1, max_retries + 1):
                 try:
-                    completion = self.client.interactions.create(
-                        model=self.model,
-                        system_instruction=self.system_instruction,
-                        input=prepared.input,
-                        tools=prepared.tools,
-                    )
+                    create_kwargs: dict[str, Any] = {
+                        "model": self.model,
+                        "system_instruction": self.system_instruction,
+                        "input": prepared.input,
+                        "tools": prepared.tools,
+                    }
+                    if self.generation_config:
+                        create_kwargs["generation_config"] = self.generation_config
+                    completion = self.client.interactions.create(**create_kwargs)
                     break
                 except BadRequestError as e:
                     if "malformed_tool_call" in str(e) and attempt < max_retries:

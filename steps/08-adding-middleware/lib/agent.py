@@ -17,7 +17,7 @@ from google.genai import Client
 from google.genai._interactions import BadRequestError
 from google.genai._interactions.types import Interaction
 from lib.runtime import ToolRuntime
-from lib.api_types import Content, Turn
+from lib.api_types import Content, GenerationConfig, Turn
 from lib.hooks import Hooks
 from lib.context import AgentContext, TurnContext
 from lib.middleware import Middleware, PreparedRequest, ToolCallDecision
@@ -37,6 +37,7 @@ class Agent:
         model: str,
         runtime: ToolRuntime,
         max_turns: int = 10,
+        generation_config: GenerationConfig | None = None,
         hooks: Hooks | None = None,
         middleware: Middleware | None = None,
         agent_ctx: AgentContext | None = None,
@@ -45,6 +46,7 @@ class Agent:
         self.model = model
         self.runtime = runtime
         self.max_turns = max_turns
+        self.generation_config = generation_config
         self.hooks = hooks or Hooks()
         self.middleware = middleware or Middleware()
         self.agent_ctx = agent_ctx or AgentContext()
@@ -98,6 +100,7 @@ class Agent:
                         model=self.model,
                         input=prepared.input,
                         tools=prepared.tools,
+                        **({"generation_config": self.generation_config} if self.generation_config else {}),
                     )
                     break
                 except BadRequestError as e:

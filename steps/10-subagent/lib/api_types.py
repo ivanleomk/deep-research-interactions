@@ -29,3 +29,8 @@ Content = Union[TextContent, FunctionResultContent]
 class Turn(TypedDict, total=False):
     role: Required[Literal["user", "model"]]
     content: Required[Union[list[Content], str]]
+
+
+class GenerationConfig(TypedDict, total=False):
+    thinking_level: Literal["low", "medium", "high"]
+    thinking_summaries: Literal["auto"]

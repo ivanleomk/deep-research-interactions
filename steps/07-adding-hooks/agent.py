@@ -16,7 +16,7 @@ import logfire
 from google.genai import Client
 from google.genai._interactions.types import Interaction
 from runtime import ToolRuntime
-from api_types import Content, Turn
+from api_types import Content, GenerationConfig, Turn
 from hooks import Hooks
 
 logfire.configure(console=False, scrubbing=False)
@@ -34,12 +34,14 @@ class Agent:
         model: str,
         runtime: ToolRuntime,
         max_turns: int = 10,
+        generation_config: GenerationConfig | None = None,
         hooks: Hooks | None = None,
     ) -> None:
         self.client = client
         self.model = model
         self.runtime = runtime
         self.max_turns = max_turns
+        self.generation_config = generation_config
         self.hooks = hooks or Hooks()
         self.history: list[Turn] = []
 
@@ -67,6 +69,7 @@ class Agent:
                 model=self.model,
                 input=self.history,
                 tools=self.runtime.get_tool_schemas(),
+                **({"generation_config": self.generation_config} if self.generation_config else {}),
             )
 
             if not completion.outputs:
