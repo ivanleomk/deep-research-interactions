@@ -70,8 +70,16 @@ class Agent:
                 input=contents,
                 tools=self.runtime.get_tool_schemas(),
             )
-            for mw in self.middleware.before_request:
-                prepared = await mw(turn_ctx, prepared)
+            with logfire.span("middleware.before_request"):
+                for mw in self.middleware.before_request:
+                    before = prepared
+                    prepared = await mw(turn_ctx, prepared)
+                    logfire.info(
+                        "middleware.before_request.ran",
+                        middleware=mw.__name__,
+                        input=before,
+                        output=prepared,
+                    )
 
             logfire.info(
                 "llm.request",
@@ -124,11 +132,23 @@ class Agent:
                 for hook in self.hooks.on_tool_call:
                     await hook(call.name, call.arguments)
 
-                decision = ToolCallDecision(action="allow")
-                for mw in self.middleware.before_tool_call:
-                    decision = await mw(turn_ctx, call.name, call.arguments)
-                    if decision.action == "reject":
-                        break
+                with logfire.span(
+                    "middleware.before_tool_call",
+                    tool=call.name,
+                    call_id=call.id,
+                ):
+                    decision = ToolCallDecision(action="allow")
+                    for mw in self.middleware.before_tool_call:
+                        decision = await mw(turn_ctx, call.name, call.arguments)
+                        logfire.info(
+                            "middleware.before_tool_call.ran",
+                            middleware=mw.__name__,
+                            tool=call.name,
+                            args=call.arguments,
+                            decision=decision,
+                        )
+                        if decision.action == "reject":
+                            break
 
                 if decision.action == "reject":
                     contents.append(
