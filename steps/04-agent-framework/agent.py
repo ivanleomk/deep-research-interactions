@@ -15,7 +15,7 @@ from rich import print
 
 from runtime import ToolRuntime
 from tools import READ_FILE_TOOL
-from api_types import Content
+from api_types import Content, Turn
 
 
 class Agent:
@@ -31,8 +31,9 @@ class Agent:
         self.model = model
         self.runtime = runtime
         self.max_turns = max_turns
+        self.history: list[Turn] = []
 
-    async def run(self, contents: list[Content]) -> Interaction:
+    async def run(self) -> Interaction:
         """Single turn: call the model, execute tool calls, return completion.
 
         Returns the completion object. The caller can inspect
@@ -40,22 +41,25 @@ class Agent:
         """
         completion = self.client.interactions.create(
             model=self.model,
-            input=contents,
+            input=self.history,
             tools=self.runtime.get_tool_schemas(),
         )
 
         if not completion.outputs:
             raise RuntimeError("The model did not provide a response.")
 
+        self.history.append({"role": "model", "content": completion.outputs})
+
         tool_calls = [
             item for item in completion.outputs if item.type == "function_call"
         ]
 
+        tool_results: list[Content] = []
         for call in tool_calls:
             result = await self.runtime.execute(call.name, call.arguments)
             print(f"  ↳ {result['name']}({call.arguments})")
 
-            contents.append(
+            tool_results.append(
                 {
                     "type": "function_result",
                     "call_id": call.id,
@@ -64,15 +68,18 @@ class Agent:
                 }
             )
 
+        if tool_results:
+            self.history.append({"role": "user", "content": tool_results})
+
         return completion
 
     async def run_until_idle(self, prompt: str) -> Interaction:
         """Loop run() until the model stops calling tools or max_turns is hit."""
-        contents: list[Content] = [{"text": prompt, "type": "text"}]
+        self.history.append({"role": "user", "content": prompt})
 
         for turn in range(1, self.max_turns + 1):
             print(f"[Turn {turn}]")
-            completion = await self.run(contents)
+            completion = await self.run()
 
             has_tool_calls = any(
                 item.type == "function_call" for item in completion.outputs
